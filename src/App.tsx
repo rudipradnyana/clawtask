@@ -79,6 +79,50 @@ export default function App() {
     }
   };
 
+  // Keep track of already notified task IDs to prevent duplicate alerts
+  const [notifiedTaskIds, setNotifiedTaskIds] = useState<Set<string>>(new Set());
+
+  // Local notification checker loop for due tasks
+  useEffect(() => {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+    const checkDueTasks = () => {
+      const now = new Date();
+      const currentYear = now.getFullYear();
+      const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
+      const currentDate = String(now.getDate()).padStart(2, '0');
+      const todayStr = `${currentYear}-${currentMonth}-${currentDate}`;
+
+      const currentHours = String(now.getHours()).padStart(2, '0');
+      const currentMins = String(now.getMinutes()).padStart(2, '0');
+      const nowTimeStr = `${currentHours}:${currentMins}`;
+
+      todos.forEach(t => {
+        if (t.completed || !t.dueDate || !t.dueTime) return;
+        if (notifiedTaskIds.has(t.id)) return;
+
+        // Trigger if date is today (or past) and dueTime matches current minute
+        if (t.dueDate <= todayStr && t.dueTime <= nowTimeStr) {
+          try {
+            new Notification(`⏰ ClawTask Reminder [${t.priority.toUpperCase()}]`, {
+              body: `${t.title}\nWaktu jatuh tempo: ${t.dueTime}`,
+              icon: '/apple-touch-icon.png',
+              tag: `due-${t.id}`,
+              requireInteraction: true
+            });
+            setNotifiedTaskIds(prev => new Set(prev).add(t.id));
+          } catch (e) {
+            console.error('Notification trigger error:', e);
+          }
+        }
+      });
+    };
+
+    checkDueTasks();
+    const notifInterval = setInterval(checkDueTasks, 15000);
+    return () => clearInterval(notifInterval);
+  }, [todos, notifiedTaskIds]);
+
   useEffect(() => {
     fetchTodos();
     fetchSystemInfo();
