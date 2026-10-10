@@ -2,6 +2,7 @@ import express, { Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import webpush from 'web-push';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -10,6 +11,11 @@ const app = express();
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
 app.use(express.json());
+
+// --- VAPID / WEB PUSH SETUP ---
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || 'BGdZgo1WLZnUKVMgXbMEnpcpvMifj9JYhJ9wcqmInEJF4KsyR2KkHM6tZx1eKNZhByAafDZliZc2E_xLy1RTYKw';
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '2saTpbFfSDJKF99D7k5FMahmpyW_yi8UuQFC9uA2H38';
+webpush.setVapidDetails('mailto:clawtask@app.local', VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
 // Data storage setup
 const DATA_DIR = path.join(__dirname, 'data');
@@ -121,6 +127,81 @@ if (fs.existsSync(API_KEY_FILE)) {
 } else {
   fs.writeFileSync(API_KEY_FILE, currentApiKey, 'utf-8');
 }
+
+// --- PUSH SUBSCRIPTION STORAGE ---
+interface PushSubscriptionRecord {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  createdAt: string;
+}
+
+const SUBS_FILE = path.join(DATA_DIR, 'subscriptions.json');
+
+function loadSubscriptions(): PushSubscriptionRecord[] {
+  try {
+    if (fs.existsSync(SUBS_FILE)) {
+      return JSON.parse(fs.readFileSync(SUBS_FILE, 'utf-8'));
+    }
+  } catch { /* ignore */ }
+  return [];
+}
+
+function saveSubscriptions(subs: PushSubscriptionRecord[]) {
+  fs.writeFileSync(SUBS_FILE, JSON.stringify(subs, null, 2), 'utf-8');
+}
+
+async function sendPushToAll(payload: object) {
+  const subs = loadSubscriptions();
+  const failed: string[] = [];
+  for (const sub of subs) {
+    try {
+      await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: sub.keys },
+        JSON.stringify(payload)
+      );
+    } catch (err: any) {
+      if (err.statusCode === 410 || err.statusCode === 404) {
+        // Subscription expired/invalid — remove it
+        failed.push(sub.endpoint);
+      }
+    }
+  }
+  if (failed.length > 0) {
+    const cleaned = subs.filter(s => !failed.includes(s.endpoint));
+    saveSubscriptions(cleaned);
+  }
+}
+
+// --- NOTIFICATION SCHEDULER ---
+// Checks every 60 seconds for tasks due in the next 10 minutes
+const notifiedIds = new Set<string>();
+
+setInterval(async () => {
+  const todos = loadTodos().filter(t => !t.completed && t.dueDate);
+  const now = new Date();
+
+  for (const todo of todos) {
+    if (notifiedIds.has(todo.id)) continue;
+
+    const dueDateTime = new Date(`${todo.dueDate}T${todo.dueTime || '09:00'}:00`);
+    const diffMs = dueDateTime.getTime() - now.getTime();
+    const diffMinutes = diffMs / 60000;
+
+    // Notify if due within 10 minutes (and not in the past more than 1 min)
+    if (diffMinutes <= 10 && diffMinutes > -1) {
+      notifiedIds.add(todo.id);
+      const label = diffMinutes <= 1 ? 'sekarang!' : `dalam ${Math.round(diffMinutes)} menit`;
+      await sendPushToAll({
+        title: `⏰ Reminder: ${todo.title}`,
+        body: `Tugas ini jatuh tempo ${label} — Prioritas: ${todo.priority.toUpperCase()}`,
+        tag: `due-${todo.id}`,
+        todoId: todo.id,
+        requireInteraction: todo.priority === 'urgent' || todo.priority === 'high',
+        url: '/'
+      });
+    }
+  }
+}, 60000);
 
 // --- API ROUTES ---
 
@@ -235,6 +316,43 @@ app.delete('/api/todos/:id', (req: Request, res: Response) => {
   return res.json({ success: true, message: 'Tugas berhasil dihapus' });
 });
 
+// 4b. Push subscription endpoints
+app.get('/api/push/vapid-key', (_req: Request, res: Response) => {
+  res.json({ success: true, publicKey: VAPID_PUBLIC_KEY });
+});
+
+app.post('/api/push/subscribe', (req: Request, res: Response) => {
+  const { endpoint, keys } = req.body;
+  if (!endpoint || !keys?.p256dh || !keys?.auth) {
+    return res.status(400).json({ success: false, error: 'Invalid subscription object' });
+  }
+  const subs = loadSubscriptions();
+  const exists = subs.find(s => s.endpoint === endpoint);
+  if (!exists) {
+    subs.push({ endpoint, keys, createdAt: new Date().toISOString() });
+    saveSubscriptions(subs);
+  }
+  return res.json({ success: true, message: 'Subscribed to push notifications' });
+});
+
+app.delete('/api/push/subscribe', (req: Request, res: Response) => {
+  const { endpoint } = req.body;
+  const subs = loadSubscriptions().filter(s => s.endpoint !== endpoint);
+  saveSubscriptions(subs);
+  return res.json({ success: true, message: 'Unsubscribed' });
+});
+
+// 4c. Manual push test endpoint
+app.post('/api/push/test', async (req: Request, res: Response) => {
+  await sendPushToAll({
+    title: '🧪 ClawTask Test',
+    body: 'Push notification berhasil! Kamu akan dapat notif saat tugas hampir jatuh tempo.',
+    tag: 'test-notif',
+    url: '/'
+  });
+  return res.json({ success: true, message: 'Test notification sent' });
+});
+
 // 5. Natural Language Command for Siri & OpenClaw Agent
 // Siri or OpenClaw can simply send: { "command": "Ingatkan saya meeting jam 14:00 besok dengan klien prioritas tinggi" }
 app.post('/api/agent/command', (req: Request, res: Response) => {
@@ -286,6 +404,48 @@ app.post('/api/agent/command', (req: Request, res: Response) => {
     category = 'Ideas';
   }
 
+  // 3b. Parse Date & Time (Tanggal & Jam)
+  let dueDate: string | undefined = undefined;
+  let dueTime: string | undefined = undefined;
+
+  const now = new Date();
+  
+  // Extract time like "jam 14:00", "jam 5 sore", "jam 9 pagi", "15:30"
+  const timeMatch = lower.match(/(?:jam|pukul)?\s*(\d{1,2})(?::(\d{2}))?\s*(pagi|siang|sore|malam)?/i);
+  if (timeMatch && (timeMatch[0].includes('jam') || timeMatch[0].includes('pukul') || timeMatch[2])) {
+    let hours = parseInt(timeMatch[1], 10);
+    const minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+    const period = timeMatch[3];
+
+    if (period === 'sore' || period === 'malam') {
+      if (hours < 12) hours += 12;
+    } else if (period === 'siang') {
+      if (hours < 12 && hours >= 1 && hours <= 3) hours += 12;
+    } else if (period === 'pagi') {
+      if (hours === 12) hours = 0;
+    }
+
+    if (hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+      dueTime = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    }
+  }
+
+  // Extract date like "besok", "lusa", "hari ini"
+  if (lower.includes('besok')) {
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    dueDate = tomorrow.toISOString().split('T')[0];
+  } else if (lower.includes('lusa')) {
+    const dayAfter = new Date(now);
+    dayAfter.setDate(now.getDate() + 2);
+    dueDate = dayAfter.toISOString().split('T')[0];
+  } else if (lower.includes('hari ini')) {
+    dueDate = now.toISOString().split('T')[0];
+  } else if (dueTime && !dueDate) {
+    // Default to today if time is specified
+    dueDate = now.toISOString().split('T')[0];
+  }
+
   // 4. Clean up prompt to form title
   let title = raw;
   // Remove common prefix triggers like "ingatkan saya untuk", "catat tugas", "tambah to do", "buat pengingat"
@@ -302,6 +462,8 @@ app.post('/api/agent/command', (req: Request, res: Response) => {
     completed: false,
     priority,
     category,
+    dueDate,
+    dueTime,
     source: (['siri', 'openclaw'].includes(source) ? (source as any) : 'openclaw'),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -311,7 +473,15 @@ app.post('/api/agent/command', (req: Request, res: Response) => {
   todos.unshift(newTodo);
   saveTodos(todos);
 
-  const speech = `Siap! Tugas "${title}" berhasil dicatat ke ClawTask dengan prioritas ${priority}.`;
+  let dateInfo = '';
+  if (dueDate) {
+    dateInfo += ` tanggal ${dueDate}`;
+  }
+  if (dueTime) {
+    dateInfo += ` jam ${dueTime}`;
+  }
+
+  const speech = `Siap! Tugas "${title}" berhasil dicatat ke ClawTask${dateInfo} dengan prioritas ${priority}.`;
 
   return res.json({
     success: true,
