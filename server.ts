@@ -404,18 +404,32 @@ app.post('/api/agent/command', (req: Request, res: Response) => {
     category = 'Ideas';
   }
 
-  // 3b. Parse Date & Time (Tanggal & Jam)
+  // 3b. Parse Date & Time (Bahasa Indonesia & English)
   let dueDate: string | undefined = undefined;
   let dueTime: string | undefined = undefined;
 
   const now = new Date();
   
-  // Extract time like "jam 14:00", "jam 5 sore", "jam 9 pagi", "15:30"
-  const timeMatch = lower.match(/(?:jam|pukul)?\s*(\d{1,2})(?::(\d{2}))?\s*(pagi|siang|sore|malam)?/i);
-  if (timeMatch && (timeMatch[0].includes('jam') || timeMatch[0].includes('pukul') || timeMatch[2])) {
-    let hours = parseInt(timeMatch[1], 10);
-    const minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
-    const period = timeMatch[3];
+  // Extract English time format: "at 1 pm", "1pm", "at 1:30 pm", "13:00"
+  const engTimeMatch = lower.match(/(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
+  // Extract Indonesian time format: "jam 14:00", "jam 5 sore", "jam 9 pagi", "15:30"
+  const indoTimeMatch = lower.match(/(?:jam|pukul)?\s*(\d{1,2})(?::(\d{2}))?\s*(pagi|siang|sore|malam)?/i);
+
+  if (engTimeMatch) {
+    let hours = parseInt(engTimeMatch[1], 10);
+    const minutes = engTimeMatch[2] ? parseInt(engTimeMatch[2], 10) : 0;
+    const period = engTimeMatch[3].toLowerCase();
+
+    if (period === 'pm' && hours < 12) hours += 12;
+    if (period === 'am' && hours === 12) hours = 0;
+
+    if (hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
+      dueTime = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+    }
+  } else if (indoTimeMatch && (indoTimeMatch[0].includes('jam') || indoTimeMatch[0].includes('pukul') || indoTimeMatch[2])) {
+    let hours = parseInt(indoTimeMatch[1], 10);
+    const minutes = indoTimeMatch[2] ? parseInt(indoTimeMatch[2], 10) : 0;
+    const period = indoTimeMatch[3];
 
     if (period === 'sore' || period === 'malam') {
       if (hours < 12) hours += 12;
@@ -430,8 +444,8 @@ app.post('/api/agent/command', (req: Request, res: Response) => {
     }
   }
 
-  // Extract date like "besok", "lusa", "hari ini"
-  if (lower.includes('besok')) {
+  // Extract date keywords: "today", "tomorrow", "besok", "lusa", "hari ini"
+  if (lower.includes('besok') || lower.includes('tomorrow')) {
     const tomorrow = new Date(now);
     tomorrow.setDate(now.getDate() + 1);
     dueDate = tomorrow.toISOString().split('T')[0];
@@ -439,7 +453,7 @@ app.post('/api/agent/command', (req: Request, res: Response) => {
     const dayAfter = new Date(now);
     dayAfter.setDate(now.getDate() + 2);
     dueDate = dayAfter.toISOString().split('T')[0];
-  } else if (lower.includes('hari ini')) {
+  } else if (lower.includes('hari ini') || lower.includes('today')) {
     dueDate = now.toISOString().split('T')[0];
   } else if (dueTime && !dueDate) {
     // Default to today if time is specified
@@ -448,9 +462,9 @@ app.post('/api/agent/command', (req: Request, res: Response) => {
 
   // 4. Clean up prompt to form title
   let title = raw;
-  // Remove common prefix triggers
+  // Remove common prefix triggers (Indonesian & English)
   title = title
-    .replace(/^(ingatkan saya untuk|ingatkan saya|tolong ingatkan|tambahkan tugas|tambah tugas|catat tugas|buat reminder|ingat untuk|catat to do|tambah to do)\s+/i, '')
+    .replace(/^(ingatkan saya untuk|ingatkan saya|tolong ingatkan|tambahkan tugas|tambah tugas|catat tugas|buat reminder|ingat untuk|catat to do|tambah to do|remind me to|remind me|add a task to|add task|create a task to|create task|make a task to|make a|set a reminder to)\s+/i, '')
     .trim();
 
   // Clean trailing priority keywords
