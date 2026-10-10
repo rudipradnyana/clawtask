@@ -4,9 +4,10 @@ WORKDIR /app
 
 # Copy dependency files
 COPY package*.json ./
+COPY .npmrc ./
 
-# Install runtime dependencies only
-RUN npm install --omit=dev
+# Install runtime dependencies only with legacy-peer-deps
+RUN npm install --omit=dev --legacy-peer-deps
 
 # Copy pre-built frontend and compiled server
 COPY dist ./dist
