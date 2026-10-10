@@ -2,19 +2,18 @@ FROM node:20-slim
 
 WORKDIR /app
 
-# Copy dependency definitions
+# Copy dependency files
 COPY package*.json ./
 
-# Install all dependencies (need build tools)
-RUN npm install
+# Install runtime dependencies only
+RUN npm install --omit=dev
 
-# Copy source code
-COPY . .
+# Copy pre-built frontend and compiled server
+COPY dist ./dist
+COPY server.js ./
+COPY data ./data
+COPY public ./public
 
-# Build frontend and server
-RUN npm run build
-
-# Default environment
 ENV NODE_ENV=production
 ENV PORT=3000
 
