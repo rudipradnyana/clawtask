@@ -1,0 +1,13 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Keep data folder structure but ignore actual data files
+data/*.json
+data/*.txt
+!data/.gitkeep

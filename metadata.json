@@ -1,0 +1,6 @@
+{
+  "name": "ClawTask - iOS To-Do with Siri & OpenClaw Agent Sync",
+  "description": "Smart iOS To-Do List with Siri Shortcuts integration, OpenClaw AI agent webhook API, and persistent Lock Screen notification widget.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
