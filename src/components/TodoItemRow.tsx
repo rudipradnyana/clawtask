@@ -11,7 +11,8 @@ import {
   Terminal, 
   ChevronDown, 
   ChevronUp,
-  AlertTriangle
+  AlertTriangle,
+  GripVertical
 } from 'lucide-react';
 import { haptics } from '../utils/haptics';
 
@@ -95,7 +96,12 @@ export const TodoItemRow: React.FC<Props> = ({ todo, onToggle, onDelete }) => {
           : 'bg-slate-900/90 border-slate-800 hover:border-slate-700 hover:shadow-lg hover:shadow-black/20'
       }`}
     >
-      <div className="p-3.5 sm:p-4 flex items-start gap-3.5">
+      <div className="p-3.5 sm:p-4 flex items-center gap-3">
+        {/* Reorder Grip Handle */}
+        <div className="cursor-grab active:cursor-grabbing p-1 text-slate-600 hover:text-slate-300 transition flex-shrink-0 touch-none">
+          <GripVertical className="w-4 h-4" />
+        </div>
+
         {/* iOS-Style Tactile Checkbox */}
         <button
           type="button"

@@ -499,13 +499,37 @@ export default function App() {
               </button>
             </div>
           ) : (
-            filteredTodos.map((todo) => (
-              <TodoItemRow
+            filteredTodos.map((todo, index) => (
+              <div
                 key={todo.id}
-                todo={todo}
-                onToggle={handleToggleTodo}
-                onDelete={handleDeleteTodo}
-              />
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', index.toString());
+                  haptics.click();
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const fromIndex = parseInt(e.dataTransfer.getData('text/plain'), 10);
+                  if (isNaN(fromIndex) || fromIndex === index) return;
+                  haptics.success();
+                  setTodos(prev => {
+                    const newArr = [...prev];
+                    const [moved] = newArr.splice(fromIndex, 1);
+                    newArr.splice(index, 0, moved);
+                    return newArr;
+                  });
+                }}
+                className="transition-transform duration-150 active:scale-[0.98] cursor-grab active:cursor-grabbing"
+              >
+                <TodoItemRow
+                  todo={todo}
+                  onToggle={handleToggleTodo}
+                  onDelete={handleDeleteTodo}
+                />
+              </div>
             ))
           )}
         </div>
