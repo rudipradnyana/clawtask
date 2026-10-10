@@ -347,6 +347,7 @@ app.post("/api/agent/command", (req, res) => {
   }
   let title = raw;
   title = title.replace(/^(ingatkan saya untuk|ingatkan saya|tolong ingatkan|tambahkan tugas|tambah tugas|catat tugas|buat reminder|ingat untuk|catat to do|tambah to do)\s+/i, "").trim();
+  title = title.replace(/\s*(prioritas|priority)?\s*(tinggi|high|urgent|mendesak|darurat|santai|low|nanti saja|medium)\s*$/i, "").trim();
   title = title.charAt(0).toUpperCase() + title.slice(1);
   const newTodo = {
     id: "cmd-" + Date.now().toString(36),

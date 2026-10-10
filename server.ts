@@ -448,10 +448,13 @@ app.post('/api/agent/command', (req: Request, res: Response) => {
 
   // 4. Clean up prompt to form title
   let title = raw;
-  // Remove common prefix triggers like "ingatkan saya untuk", "catat tugas", "tambah to do", "buat pengingat"
+  // Remove common prefix triggers
   title = title
     .replace(/^(ingatkan saya untuk|ingatkan saya|tolong ingatkan|tambahkan tugas|tambah tugas|catat tugas|buat reminder|ingat untuk|catat to do|tambah to do)\s+/i, '')
     .trim();
+
+  // Clean trailing priority keywords
+  title = title.replace(/\s*(prioritas|priority)?\s*(tinggi|high|urgent|mendesak|darurat|santai|low|nanti saja|medium)\s*$/i, '').trim();
 
   // Capitalize first letter
   title = title.charAt(0).toUpperCase() + title.slice(1);
