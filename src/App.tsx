@@ -248,11 +248,11 @@ export default function App() {
                 haptics.click();
                 setShowLockScreenModal(true);
               }}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-semibold flex items-center gap-1.5 border border-amber-500/30 transition active:scale-95 shadow-sm"
+              className="px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 text-amber-300 text-xs font-semibold flex items-center gap-1.5 border border-amber-500/40 transition active:scale-95 shadow-sm"
               title="Aktifkan Notifikasi & Widget"
             >
-              <Bell className="w-4 h-4 text-amber-400 animate-pulse" />
-              <span className="hidden lg:inline">Notifikasi</span>
+              <Bell className="w-4 h-4 text-amber-400 animate-bounce" />
+              <span>Notif</span>
             </button>
 
             {/* Lock Screen Widget Button */}
