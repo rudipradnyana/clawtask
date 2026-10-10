@@ -9,11 +9,11 @@ COPY .npmrc ./
 # Install runtime dependencies only with legacy-peer-deps
 RUN npm install --omit=dev --legacy-peer-deps
 
-# Copy pre-built frontend and compiled server
+# Copy build outputs, public files, and empty data dir
 COPY dist ./dist
 COPY server.js ./
-COPY data ./data
 COPY public ./public
+RUN mkdir -p ./data
 
 ENV NODE_ENV=production
 ENV PORT=3000
